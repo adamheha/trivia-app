@@ -1,121 +1,177 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import { useEffect, useState } from "react";
+import {
+  Container,
+  Typography,
+  CircularProgress,
+  Box,
+  Alert,
+  LinearProgress,
+} from "@mui/material";
+import TriviaQuestion from "./components/TriviaQuestion";
+import TriviaControls from "./components/TriviaControls";
+import { fetchTriviaQuestions } from "./services/triviaApi";
 
-function App() {
-  const [count, setCount] = useState(0)
+function shuffleArray(array) {
+  const copy = [...array];
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+  return copy;
 }
 
-export default App
+function App() {
+  const [questions, setQuestions] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [score, setScore] = useState(0);
+
+  const [amount, setAmount] = useState(5);
+  const [category, setCategory] = useState("any");
+
+  async function loadQuestions() {
+    setLoading(true);
+    setError("");
+    setScore(0);
+
+    try {
+      const data = await fetchTriviaQuestions(amount, category);
+
+      if (!data || data.length === 0) {
+        setQuestions([]);
+        setError("No questions returned. Try a different category or amount.");
+        return;
+      }
+
+      const formatted = data.map((q, index) => {
+        const questionText =
+          typeof q.question === "string" ? q.question : q.question.text;
+
+        const allAnswers = shuffleArray([
+          ...q.incorrectAnswers,
+          q.correctAnswer,
+        ]);
+
+        return {
+          id: index,
+          question: questionText,
+          correctAnswer: q.correctAnswer,
+          answers: allAnswers,
+          selectedAnswer: null,
+          isCorrect: null,
+        };
+      });
+
+      setQuestions(formatted);
+    } catch (err) {
+      setQuestions([]);
+      setError("Could not load trivia questions.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadQuestions();
+  }, []);
+
+  function handleAnswer(questionId, answer) {
+    let earnedPoint = false;
+
+    setQuestions((prevQuestions) =>
+      prevQuestions.map((q) => {
+        if (q.id !== questionId || q.selectedAnswer !== null) {
+          return q;
+        }
+
+        const correct = answer === q.correctAnswer;
+        if (correct) {
+          earnedPoint = true;
+        }
+
+        return {
+          ...q,
+          selectedAnswer: answer,
+          isCorrect: correct,
+        };
+      })
+    );
+
+    if (earnedPoint) {
+      setScore((prev) => prev + 1);
+    }
+  }
+
+  const answeredCount = questions.filter((q) => q.selectedAnswer !== null).length;
+  const allAnswered = questions.length > 0 && answeredCount === questions.length;
+  const progressValue =
+    questions.length === 0 ? 0 : (answeredCount / questions.length) * 100;
+
+  return (
+    <Container maxWidth="md" sx={{ py: 4 }}>
+      <Typography variant="h3" gutterBottom>
+        Trivia Game
+      </Typography>
+
+      <Typography variant="h6" sx={{ mb: 1 }}>
+        Score: {score} / {questions.length}
+      </Typography>
+
+      <Typography variant="body1" sx={{ mb: 1 }}>
+        Answered: {answeredCount} / {questions.length}
+      </Typography>
+
+      <LinearProgress
+        variant="determinate"
+        value={progressValue}
+        sx={{ mb: 3, height: 10, borderRadius: 5 }}
+      />
+
+      <TriviaControls
+        amount={amount}
+        setAmount={setAmount}
+        category={category}
+        setCategory={setCategory}
+        onGenerate={loadQuestions}
+        disableGenerate={!allAnswered && questions.length > 0}
+      />
+
+      {!allAnswered && questions.length > 0 && (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          Answer all current questions before generating new ones.
+        </Alert>
+      )}
+
+      {allAnswered && questions.length > 0 && (
+        <Alert severity="success" sx={{ mb: 3 }}>
+          Nice job! You finished this round. You can now generate more questions.
+        </Alert>
+      )}
+
+      {loading && (
+        <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
+          <CircularProgress />
+        </Box>
+      )}
+
+      {error && !loading && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          {error}
+        </Alert>
+      )}
+
+      {!loading &&
+        questions.map((q) => (
+          <TriviaQuestion
+            key={q.id}
+            questionData={q}
+            onAnswer={handleAnswer}
+          />
+        ))}
+    </Container>
+  );
+}
+
+export default App;
